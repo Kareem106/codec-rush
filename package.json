@@ -1,0 +1,13 @@
+{
+  "name": "codec-rush",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^38.0.0"
+  }
+}
