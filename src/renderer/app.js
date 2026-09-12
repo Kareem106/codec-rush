@@ -6,33 +6,62 @@ const selectedFileType = document.querySelector("#selected-file-type");
 const selectedFilePanel = document.querySelector("#selected-file-panel");
 const compressButton = document.querySelector("#compress-btn");
 const historyList = document.querySelector("#history-list");
+const appContainer = document.querySelector(".app");
+const settingsRail = document.querySelector("#settings-rail");
+const closeSettingsBtn = document.querySelector("#close-settings-btn");
+const dropzoneContent = document.querySelector("#dropzone-content");
+const dropzoneLoading = document.querySelector("#dropzone-loading");
+const dropzoneLoadingText = document.querySelector("#dropzone-loading-text");
+
+function setMediaLoading(isLoading, message = "Analyzing media file...") {
+  if (isLoading) {
+    if (dropzoneLoadingText) dropzoneLoadingText.textContent = message;
+    dropzoneContent?.classList.add("hidden");
+    dropzoneLoading?.classList.remove("hidden");
+  } else {
+    dropzoneContent?.classList.remove("hidden");
+    dropzoneLoading?.classList.add("hidden");
+  }
+}
+
+function detectFileFormat(filePath, mediaType) {
+  const ext = String(filePath || "").split(".").pop().toLowerCase();
+  if (mediaType === "image") {
+    if (ext === "jpg" || ext === "jpeg") return "jpeg";
+    if (ext === "png") return "png";
+    if (ext === "webp") return "webp";
+    if (ext === "avif") return "avif";
+    return "jpeg";
+  }
+  if (mediaType === "video") {
+    if (["mp4", "mov", "mkv", "webm"].includes(ext)) return ext;
+    return "mp4";
+  }
+  return null;
+}
 
 const presetDefinitions = {
   image: {
     light: {
       quality: 30,
-      outputFormat: "jpeg",
       resize: "50%",
       preserveMetadata: false,
       preset: "light",
     },
     balanced: {
       quality: 68,
-      outputFormat: "jpeg",
       resize: "75%",
       preserveMetadata: false,
       preset: "balanced",
     },
     quality: {
       quality: 82,
-      outputFormat: "webp",
       resize: "original",
       preserveMetadata: false,
       preset: "quality",
     },
     custom: {
       quality: 75,
-      outputFormat: "jpeg",
       resize: "original",
       preserveMetadata: false,
       preset: "custom",
@@ -86,6 +115,8 @@ const state = {
   selectedFile: null,
   mediaType: null,
   preset: "balanced",
+  outputFormat: null,
+  userChangedOutputFormat: false,
   settings: {},
   jobs: [],
   activeJobId: null,
@@ -121,12 +152,20 @@ function currentSettings() {
   const baseSettings =
     presetDefinitions[state.mediaType]?.[state.preset] ||
     presetDefinitions.image.balanced;
-  return { ...baseSettings, ...state.settings };
+  return {
+    ...baseSettings,
+    ...state.settings,
+    outputFormat: state.outputFormat || (state.mediaType === "video" ? "mp4" : "jpeg"),
+  };
 }
 
 function setPreset(presetName) {
   state.preset = presetName;
-  state.settings = { ...presetDefinitions[state.mediaType]?.[presetName] };
+  const base = presetDefinitions[state.mediaType]?.[presetName] || {};
+  state.settings = {
+    ...base,
+    outputFormat: state.outputFormat,
+  };
   renderSidebar();
 }
 
@@ -208,7 +247,14 @@ function renderHistory() {
                 <button class="btn btn-secondary btn-sm" data-open-file="${job.outputPath}">Open File</button>
                 <button class="btn btn-secondary btn-sm" data-open-folder="${job.outputPath}">Open Folder</button>
               `
-                  : ""
+                  : job.status === "compressing" || job.status === "queued"
+                    ? `
+                <button class="btn btn-sm btn-stop" data-stop-job="${job.id}">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+                  Stop
+                </button>
+              `
+                    : ""
               }
             </div>
           </div>
@@ -225,8 +271,24 @@ function renderHistory() {
 
   historyList.querySelectorAll("[data-open-folder]").forEach((button) => {
     button.addEventListener("click", () =>
-      window.electronAPI.openFolder(button.dataset.openFile),
+      window.electronAPI.openFolder(button.dataset.openFolder),
     );
+  });
+
+  historyList.querySelectorAll("[data-stop-job]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Stopping...";
+      try {
+        await window.electronAPI.stopCompression(button.dataset.stopJob);
+      } catch (err) {
+        console.error("Failed to stop compression:", err);
+      }
+      if (compressButton.textContent === "Compressing...") {
+        compressButton.textContent = "Compress";
+        compressButton.disabled = false;
+      }
+    });
   });
 }
 
@@ -255,6 +317,15 @@ function renderSidebar() {
   const mediaSpecificSettings =
     mediaType === "video"
       ? `
+      <div class="form-group">
+        <label class="form-label">Output Format</label>
+        <select class="select" data-setting="outputFormat">
+          <option value="mp4" ${selectedSettings.outputFormat === "mp4" ? "selected" : ""}>MP4</option>
+          <option value="mov" ${selectedSettings.outputFormat === "mov" ? "selected" : ""}>MOV</option>
+          <option value="mkv" ${selectedSettings.outputFormat === "mkv" ? "selected" : ""}>MKV</option>
+          <option value="webm" ${selectedSettings.outputFormat === "webm" ? "selected" : ""}>WebM</option>
+        </select>
+      </div>
       <div class="form-group">
         <label class="form-label">Codec</label>
         <select class="select" data-setting="codec">
@@ -372,6 +443,12 @@ function renderSidebar() {
         event.target.type === "checkbox"
           ? event.target.checked
           : event.target.value;
+
+      if (key === "outputFormat") {
+        state.outputFormat = value;
+        state.userChangedOutputFormat = true;
+      }
+
       state.preset = "custom";
       state.settings[key] = value;
       renderSidebar();
@@ -387,20 +464,56 @@ function setSelectedFile(fileResult) {
   state.selectedFile = fileResult;
   state.mediaType = fileResult.mediaType || metadata.mediaType || "image";
   state.preset = "balanced";
-  state.settings = { ...presetDefinitions[state.mediaType].balanced };
+
+  const detectedFormat = detectFileFormat(fileResult.filePath, state.mediaType);
+  state.outputFormat = detectedFormat;
+  state.userChangedOutputFormat = false;
+
+  const baseSettings = presetDefinitions[state.mediaType]?.balanced || {};
+  state.settings = {
+    ...baseSettings,
+    outputFormat: state.outputFormat,
+  };
 
   selectedFileName.textContent = fileResult.filePath.split(/[\\/]/).pop();
   selectedFileType.textContent = `${state.mediaType.toUpperCase()} · ${metadata.fileSize ? formatBytes(metadata.fileSize) : "Unknown size"}`;
   selectedFilePanel.classList.remove("hidden");
+  settingsRail?.classList.remove("hidden");
+  appContainer?.classList.add("has-settings");
 
   renderSidebar();
 }
 
+function clearSelectedFile() {
+  state.selectedFile = null;
+  state.mediaType = null;
+  state.outputFormat = null;
+  state.userChangedOutputFormat = false;
+  state.settings = {};
+  mediaPickerInput.value = "";
+  selectedFilePanel.classList.add("hidden");
+  settingsRail?.classList.add("hidden");
+  appContainer?.classList.remove("has-settings");
+  settingsPanel.innerHTML = "";
+  compressButton.disabled = true;
+}
+
+closeSettingsBtn?.addEventListener("click", () => {
+  clearSelectedFile();
+});
+
 selectFileButton.addEventListener("click", async () => {
-  console.log("media button Clicked");
-  const selected = await window.electronAPI.selectMedia();
-  if (selected) {
-    setSelectedFile(selected);
+  try {
+    setMediaLoading(true, "Selecting media file...");
+    const selected = await window.electronAPI.selectMedia();
+    if (selected) {
+      setMediaLoading(true, "Analyzing media file...");
+      setSelectedFile(selected);
+    }
+  } catch (err) {
+    console.error("Failed to select media:", err);
+  } finally {
+    setMediaLoading(false);
   }
 });
 
@@ -408,17 +521,70 @@ mediaPickerInput.addEventListener("change", async (event) => {
   const file = event.target.files?.[0];
   if (!file) return;
 
-  const selected = await window.electronAPI.getMediaMetadata(
-    file.path || file.name,
-  );
-  setSelectedFile({
-    filePath: file.path || file.name,
-    mediaType:
-      selected?.mediaType ||
-      (file.type.startsWith("video") ? "video" : "image"),
-    metadata: selected,
-  });
+  setMediaLoading(true, `Analyzing ${file.name}...`);
+  try {
+    const resolvedPath = window.electronAPI.getPathForFile
+      ? window.electronAPI.getPathForFile(file)
+      : file.path || file.name;
+
+    const selected = await window.electronAPI.getMediaMetadata(resolvedPath);
+    setSelectedFile({
+      filePath: resolvedPath,
+      mediaType:
+        selected?.mediaType ||
+        (file.type.startsWith("video") ? "video" : "image"),
+      metadata: selected,
+    });
+  } catch (err) {
+    console.error("Failed to read file metadata:", err);
+  } finally {
+    setMediaLoading(false);
+  }
 });
+
+const dropzone = document.querySelector(".dropzone");
+if (dropzone) {
+  ["dragenter", "dragover"].forEach((eventName) => {
+    dropzone.addEventListener(eventName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.add("dragover");
+    });
+  });
+
+  ["dragleave", "drop"].forEach((eventName) => {
+    dropzone.addEventListener(eventName, (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dropzone.classList.remove("dragover");
+    });
+  });
+
+  dropzone.addEventListener("drop", async (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+
+    setMediaLoading(true, `Analyzing ${file.name}...`);
+    try {
+      const resolvedPath = window.electronAPI.getPathForFile
+        ? window.electronAPI.getPathForFile(file)
+        : file.path || file.name;
+
+      const selected = await window.electronAPI.getMediaMetadata(resolvedPath);
+      setSelectedFile({
+        filePath: resolvedPath,
+        mediaType:
+          selected?.mediaType ||
+          (file.type.startsWith("video") ? "video" : "image"),
+        metadata: selected,
+      });
+    } catch (err) {
+      console.error("Failed to read dropped file metadata:", err);
+    } finally {
+      setMediaLoading(false);
+    }
+  });
+}
 
 compressButton.addEventListener("click", async () => {
   if (!state.selectedFile) return;
@@ -469,3 +635,5 @@ window.electronAPI.onCompressionUpdate((job) => {
 
 renderEmptyHistory();
 settingsPanel.innerHTML = "";
+settingsRail?.classList.add("hidden");
+appContainer?.classList.remove("has-settings");

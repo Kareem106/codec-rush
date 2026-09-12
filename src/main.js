@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const jobs = new Map();
+const activeProcesses = new Map();
 let mainWindow;
 
 function sendToRenderer(channel, payload) {
@@ -27,12 +29,31 @@ function makeJobId() {
   return `job-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
 }
 
+function getAppIconPath() {
+  const icoPath = path.join(__dirname, "..", "icons", "icon.ico");
+  const pngPath = path.join(__dirname, "..", "icons", "icon_128.png");
+
+  if (process.platform === "win32" && fs.existsSync(icoPath)) {
+    return icoPath;
+  }
+  return fs.existsSync(pngPath) ? pngPath : undefined;
+}
+
 function createWindow() {
+  const appIcon = getAppIconPath();
+
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 760,
     minWidth: 900,
     minHeight: 620,
+    ...(appIcon ? { icon: appIcon } : {}),
+    titleBarStyle: "hidden",
+    titleBarOverlay: {
+      color: "#ffffff",
+      symbolColor: "#475467",
+      height: 38,
+    },
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -41,10 +62,15 @@ function createWindow() {
     },
   });
 
+  mainWindow.removeMenu();
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
 }
 
 app.whenReady().then(() => {
+  if (process.platform === "win32") {
+    app.setAppUserModelId("codec-rush");
+  }
+  Menu.setApplicationMenu(null);
   createWindow();
 
   app.on("activate", () => {
@@ -158,8 +184,16 @@ ipcMain.handle("open-file", async (_event, filePath) => {
 
 ipcMain.handle("open-folder", async (_event, filePath) => {
   if (!filePath) return false;
-  shell.showItemInFolder(filePath);
-  return true;
+  if (fs.existsSync(filePath)) {
+    shell.showItemInFolder(filePath);
+    return true;
+  }
+  const folder = path.dirname(filePath);
+  if (fs.existsSync(folder)) {
+    const result = await shell.openPath(folder);
+    return result === "";
+  }
+  return false;
 });
 
 async function startCompressionJob(payload = {}) {
@@ -190,8 +224,9 @@ async function startCompressionJob(payload = {}) {
   }
 
   const inputSize = fs.statSync(inputPath).size;
-  const outputPath = generateOutputPath(inputPath);
   const defaultPreset = getPreset(mediaType, settings.preset || "balanced");
+  const mergedSettings = { ...defaultPreset, ...settings };
+  const outputPath = generateOutputPath(inputPath, mergedSettings.outputFormat);
   const job = {
     id: makeJobId(),
     inputPath,
@@ -202,7 +237,7 @@ async function startCompressionJob(payload = {}) {
     progress: 0,
     inputSize,
     outputSize: null,
-    settings: { ...defaultPreset, ...settings },
+    settings: mergedSettings,
     error: null,
     createdAt: new Date().toISOString(),
     completedAt: null,
@@ -217,9 +252,12 @@ async function startCompressionJob(payload = {}) {
       outputPath,
       mediaType,
       settings: job.settings,
+      onProcess: (child) => {
+        activeProcesses.set(job.id, child);
+      },
       onProgress: (progressState) => {
         const currentJob = jobs.get(job.id);
-        if (!currentJob) return;
+        if (!currentJob || currentJob.status === "cancelled") return;
 
         currentJob.status = "compressing";
         currentJob.progress = Math.min(
@@ -231,6 +269,9 @@ async function startCompressionJob(payload = {}) {
     });
 
     const finalJob = jobs.get(job.id) || job;
+    if (finalJob.status === "cancelled") {
+      return finalJob;
+    }
     finalJob.status = "completed";
     finalJob.progress = 100;
     finalJob.outputSize =
@@ -242,16 +283,65 @@ async function startCompressionJob(payload = {}) {
     sendToRenderer("compression-update", { ...finalJob });
     return finalJob;
   } catch (error) {
-    const failedJob = jobs.get(job.id) || job;
-    failedJob.status = "failed";
-    failedJob.progress = 0;
-    failedJob.error = error.message;
-    failedJob.completedAt = new Date().toISOString();
-    // sendToRenderer("compression-update", { ...failedJob });
+    const currentJob = jobs.get(job.id) || job;
+    if (currentJob.status === "cancelled") {
+      return currentJob;
+    }
+    currentJob.status = "failed";
+    currentJob.progress = 0;
+    currentJob.error = error.message;
+    currentJob.completedAt = new Date().toISOString();
+    sendToRenderer("compression-update", { ...currentJob });
     throw error;
+  } finally {
+    activeProcesses.delete(job.id);
   }
 }
 
 ipcMain.handle("compress-media", async (_event, payload) => {
   return startCompressionJob(payload);
+});
+
+ipcMain.handle("stop-compression", async (_event, jobId) => {
+  if (!jobId) return false;
+
+  const child = activeProcesses.get(jobId);
+  const job = jobs.get(jobId);
+
+  if (job) {
+    job.status = "cancelled";
+    job.error = "Compression stopped by user.";
+    job.completedAt = new Date().toISOString();
+  }
+
+  if (child) {
+    try {
+      if (process.platform === "win32" && child.pid) {
+        spawn("taskkill", ["/pid", String(child.pid), "/f", "/t"]);
+      } else {
+        child.kill("SIGKILL");
+      }
+    } catch (err) {
+      console.error("Failed to kill child process:", err);
+      try {
+        child.kill();
+      } catch {}
+    }
+    activeProcesses.delete(jobId);
+  }
+
+  if (job) {
+    if (job.outputPath && fs.existsSync(job.outputPath)) {
+      try {
+        fs.unlinkSync(job.outputPath);
+      } catch (err) {
+        console.error("Failed to delete partial file:", err);
+      }
+    }
+
+    sendToRenderer("compression-update", { ...job });
+    return true;
+  }
+
+  return false;
 });

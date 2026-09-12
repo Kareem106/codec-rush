@@ -104,7 +104,7 @@ html,
 body {
   margin: 0;
   padding: 0;
-  min-height: 100%;
+  height: 100%;
 }
 
 body {
@@ -114,6 +114,9 @@ body {
   color: var(--color-text);
   background: var(--color-bg);
   -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 button,
@@ -148,18 +151,67 @@ p {
 
 
 /* -------------------------
+   Title Bar
+   ------------------------- */
+.titlebar {
+  height: 38px;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  user-select: none;
+  -webkit-app-region: drag;
+  flex-shrink: 0;
+  z-index: 1000;
+}
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  -webkit-app-region: drag;
+}
+
+.titlebar-brand-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.titlebar-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  letter-spacing: -0.01em;
+}
+
+/* -------------------------
    3. App Layout
    ------------------------- */
 .app {
+  flex: 1;
   display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  transition: grid-template-columns 0.2s ease;
+}
+
+.app.has-settings {
   grid-template-columns: 92px minmax(0, 1fr) 340px;
-  min-height: 100vh;
 }
 
 .main {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  min-height: 0;
 }
 
 .page {
@@ -193,9 +245,18 @@ p {
   padding: 20px 16px;
   gap: 16px;
   border-left: 1px solid var(--color-border);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.settings-rail.hidden {
+  display: none !important;
 }
 
 .settings-rail__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--color-divider);
 }
@@ -203,6 +264,27 @@ p {
 .settings-rail__header h2 {
   font-size: var(--text-lg);
   font-weight: 700;
+}
+
+.settings-rail__close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.settings-rail__close:hover {
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  border-color: var(--color-border);
 }
 
 .container {
@@ -268,13 +350,14 @@ p {
    ------------------------- */
 .sidebar {
   width: 92px;
-  min-height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: var(--space-4) var(--space-2);
   background: var(--color-surface);
   border-right: 1px solid var(--color-border);
+  box-sizing: border-box;
 }
 
 .sidebar-brand {
@@ -282,16 +365,15 @@ p {
   align-items: center;
   justify-content: center;
   width: 100%;
-  padding: 2px 0 18px;
+  padding: 4px 0 16px;
 }
 
 .sidebar-brand-icon {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-md);
-  background: var(--color-primary-soft);
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  display: block;
+  user-select: none;
 }
 
 .sidebar-brand-name {
@@ -311,7 +393,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: 4px;
 }
 
 .sidebar-item {
@@ -1379,4 +1461,62 @@ p {
   .footer {
     display: none;
   }
+}
+
+/* -------------------------
+   Loading Spinner & Dropzone Loading
+   ------------------------- */
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid var(--color-primary-soft);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: cr-spin 0.75s linear infinite;
+}
+
+@keyframes cr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dropzone-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 56px 20px;
+  text-align: center;
+}
+
+.dropzone-loading-text {
+  font-size: var(--text-base);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+/* -------------------------
+   Stop Button in History Card
+   ------------------------- */
+.btn-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  border: 1px solid var(--color-danger-soft);
+  font-weight: 600;
+}
+
+.btn-stop:hover:not(:disabled) {
+  background: #fee4e2;
+  border-color: var(--color-danger);
+  color: #d92d20;
+}
+
+.btn-stop:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

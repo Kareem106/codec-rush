@@ -10,10 +10,21 @@ import { detectMediaType } from "../media/metadata.js";
    Output path
 ========================================================= */
 
-export function generateOutputPath(inputPath) {
+export function generateOutputPath(inputPath, outputFormat) {
   const directory = path.dirname(inputPath);
-  const extension = path.extname(inputPath);
-  const baseName = path.basename(inputPath, extension);
+  const inputExt = path.extname(inputPath);
+  let extension = inputExt;
+
+  if (outputFormat) {
+    const fmt = String(outputFormat).toLowerCase().replace(/^\./, "");
+    if (fmt === "jpeg" || fmt === "jpg") {
+      extension = inputExt.toLowerCase() === ".jpeg" ? ".jpeg" : ".jpg";
+    } else {
+      extension = `.${fmt}`;
+    }
+  }
+
+  const baseName = path.basename(inputPath, inputExt);
 
   let candidate = path.join(directory, `${baseName}_compressed${extension}`);
 
@@ -642,6 +653,7 @@ export function runFFmpegProcess({
   mediaType,
   duration,
   onProgress,
+  onProcess,
 }) {
   return new Promise((resolve, reject) => {
     console.log("[FFmpeg] Executable:", ffmpegPath);
@@ -653,6 +665,10 @@ export function runFFmpegProcess({
 
       windowsHide: true,
     });
+
+    if (typeof onProcess === "function") {
+      onProcess(child);
+    }
 
     let combinedOutput = "";
 
@@ -794,6 +810,7 @@ export async function compressMedia({
   mediaType,
   settings = {},
   onProgress,
+  onProcess,
 }) {
   console.log("======================================");
 
@@ -893,6 +910,7 @@ export async function compressMedia({
     mediaType: type,
     duration: mediaInfo.duration,
     onProgress,
+    onProcess,
   });
 
   /*

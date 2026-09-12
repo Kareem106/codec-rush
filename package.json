@@ -5,7 +5,8 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "dev": "electron ."
+    "dev": "electron .",
+    "generate-ico": "node scripts/generate-ico.js"
   },
   "devDependencies": {
     "electron": "^38.0.0"

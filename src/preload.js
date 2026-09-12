@@ -1,10 +1,12 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 contextBridge.exposeInMainWorld("electronAPI", {
+  getPathForFile: (file) => (webUtils ? webUtils.getPathForFile(file) : file.path),
   selectMedia: () => ipcRenderer.invoke("select-media-file"),
   getMediaMetadata: (filePath) =>
     ipcRenderer.invoke("media-metadata", filePath),
   compressMedia: (payload) => ipcRenderer.invoke("compress-media", payload),
+  stopCompression: (jobId) => ipcRenderer.invoke("stop-compression", jobId),
   openFile: (filePath) => ipcRenderer.invoke("open-file", filePath),
   openFolder: (filePath) => ipcRenderer.invoke("open-folder", filePath),
   onCompressionJobCreated: (callback) => {
