@@ -14,6 +14,7 @@ const iconSpecs = [
   { file: "icon_48.png", width: 48, height: 48 },
   { file: "icon_64.png", width: 64, height: 64 },
   { file: "icon_128.png", width: 128, height: 128 },
+  { file: "icon_256.png", width: 256, height: 256 },
 ];
 
 const images = [];

@@ -3,12 +3,50 @@
   "version": "1.0.0",
   "type": "module",
   "main": "src/main.js",
+  "description": "Codec Rush - Media Compression Tool",
+  "author": "Codec Rush",
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "generate-ico": "node scripts/generate-ico.js"
+    "generate-ico": "node scripts/generate-ico.js",
+    "build": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.codecrush.app",
+    "productName": "Codec Rush",
+    "directories": {
+      "output": "build"
+    },
+    "files": [
+      "src/**/*",
+      "icons/**/*",
+      "package.json",
+      "!binaries/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "binaries",
+        "to": "binaries",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icons/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   },
   "devDependencies": {
-    "electron": "^38.0.0"
+    "electron": "^38.0.0",
+    "electron-builder": "^26.15.3"
   }
 }
