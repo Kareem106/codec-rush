@@ -168,6 +168,19 @@ ipcMain.handle("select-media-file", async () => {
   }
 });
 
+ipcMain.handle("select-output-directory", async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ["openDirectory", "createDirectory"],
+    title: "Select Custom Output Directory",
+  });
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return null;
+  }
+
+  return result.filePaths[0];
+});
+
 ipcMain.handle("media-metadata", async (_event, filePath) => {
   if (!filePath) {
     throw new Error("No file path provided.");
@@ -226,7 +239,17 @@ async function startCompressionJob(payload = {}) {
   const inputSize = fs.statSync(inputPath).size;
   const defaultPreset = getPreset(mediaType, settings.preset || "balanced");
   const mergedSettings = { ...defaultPreset, ...settings };
-  const outputPath = generateOutputPath(inputPath, mergedSettings.outputFormat);
+  const outputDir =
+    payload.outputDir &&
+    typeof payload.outputDir === "string" &&
+    fs.existsSync(payload.outputDir)
+      ? payload.outputDir
+      : null;
+  const outputPath = generateOutputPath(
+    inputPath,
+    mergedSettings.outputFormat,
+    outputDir,
+  );
   const job = {
     id: makeJobId(),
     inputPath,

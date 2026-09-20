@@ -10,8 +10,13 @@ import { detectMediaType } from "../media/metadata.js";
    Output path
 ========================================================= */
 
-export function generateOutputPath(inputPath, outputFormat) {
-  const directory = path.dirname(inputPath);
+export function generateOutputPath(inputPath, outputFormat, customOutputDir) {
+  const directory =
+    customOutputDir &&
+    typeof customOutputDir === "string" &&
+    fs.existsSync(customOutputDir)
+      ? customOutputDir
+      : path.dirname(inputPath);
   const inputExt = path.extname(inputPath);
   let extension = inputExt;
 

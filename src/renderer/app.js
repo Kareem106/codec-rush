@@ -13,6 +13,147 @@ const dropzoneContent = document.querySelector("#dropzone-content");
 const dropzoneLoading = document.querySelector("#dropzone-loading");
 const dropzoneLoadingText = document.querySelector("#dropzone-loading-text");
 
+// Navigation & Pages
+const pageCompress = document.querySelector("#page-compress");
+const pageSettings = document.querySelector("#page-settings");
+const sidebarItems = document.querySelectorAll(".sidebar-item");
+
+// Settings Page Elements
+const toggleCustomOutput = document.querySelector("#toggle-custom-output");
+const customOutputContainer = document.querySelector("#custom-output-container");
+const customOutputPathText = document.querySelector("#custom-output-path-text");
+const browseOutputDirBtn = document.querySelector("#browse-output-dir-btn");
+const openOutputDirBtn = document.querySelector("#open-output-dir-btn");
+const outputModeBadge = document.querySelector("#output-mode-badge");
+const outputDirHint = document.querySelector("#output-dir-hint");
+
+// Rail Output Destination Element
+const railOutputDestination = document.querySelector("#rail-output-destination");
+
+// App Settings & Storage
+const SETTINGS_STORAGE_KEY = "codec_rush_app_settings";
+
+const appSettings = {
+  useCustomOutputDir: false,
+  customOutputDir: null,
+};
+
+function loadAppSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.useCustomOutputDir === "boolean") {
+        appSettings.useCustomOutputDir = parsed.useCustomOutputDir;
+      }
+      if (
+        typeof parsed.customOutputDir === "string" &&
+        parsed.customOutputDir.trim()
+      ) {
+        appSettings.customOutputDir = parsed.customOutputDir.trim();
+      }
+    }
+  } catch (err) {
+    console.error("Failed to load app settings from localStorage:", err);
+  }
+}
+
+function saveAppSettings() {
+  try {
+    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(appSettings));
+  } catch (err) {
+    console.error("Failed to save app settings to localStorage:", err);
+  }
+}
+
+function updateRailOutputDestination() {
+  if (!railOutputDestination) return;
+
+  if (appSettings.useCustomOutputDir && appSettings.customOutputDir) {
+    railOutputDestination.textContent = appSettings.customOutputDir;
+    railOutputDestination.title = appSettings.customOutputDir;
+  } else {
+    railOutputDestination.textContent = "Same as input file";
+    railOutputDestination.title =
+      "Media will be saved in the same directory as the original file.";
+  }
+}
+
+function renderAppSettingsUI() {
+  if (toggleCustomOutput) {
+    toggleCustomOutput.checked = Boolean(appSettings.useCustomOutputDir);
+  }
+
+  if (appSettings.useCustomOutputDir) {
+    customOutputContainer?.classList.remove("hidden");
+    if (appSettings.customOutputDir) {
+      if (customOutputPathText) {
+        customOutputPathText.textContent = appSettings.customOutputDir;
+        customOutputPathText.title = appSettings.customOutputDir;
+      }
+      if (outputModeBadge) {
+        outputModeBadge.textContent = "Active";
+        outputModeBadge.className = "badge badge-success";
+      }
+      openOutputDirBtn?.classList.remove("hidden");
+      if (outputDirHint) {
+        outputDirHint.textContent =
+          "Compressed files will be saved directly into this directory.";
+      }
+    } else {
+      if (customOutputPathText) {
+        customOutputPathText.textContent =
+          "No folder selected. Click Browse to choose one.";
+        customOutputPathText.title = "No folder selected";
+      }
+      if (outputModeBadge) {
+        outputModeBadge.textContent = "Pick a Folder";
+        outputModeBadge.className = "badge badge-warning";
+      }
+      openOutputDirBtn?.classList.add("hidden");
+      if (outputDirHint) {
+        outputDirHint.textContent =
+          "Please choose a folder to save your compressed media files.";
+      }
+    }
+  } else {
+    customOutputContainer?.classList.add("hidden");
+  }
+
+  updateRailOutputDestination();
+}
+
+let currentView = "compress";
+
+function switchView(viewName) {
+  currentView = viewName;
+
+  sidebarItems.forEach((btn) => {
+    if (btn.dataset.nav === viewName) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  });
+
+  if (viewName === "compress") {
+    pageCompress?.classList.remove("hidden");
+    pageSettings?.classList.add("hidden");
+    if (state.selectedFile) {
+      settingsRail?.classList.remove("hidden");
+      appContainer?.classList.add("has-settings");
+    } else {
+      settingsRail?.classList.add("hidden");
+      appContainer?.classList.remove("has-settings");
+    }
+  } else if (viewName === "settings") {
+    pageCompress?.classList.add("hidden");
+    pageSettings?.classList.remove("hidden");
+    settingsRail?.classList.add("hidden");
+    appContainer?.classList.remove("has-settings");
+  }
+}
+
 function setMediaLoading(isLoading, message = "Analyzing media file...") {
   if (isLoading) {
     if (dropzoneLoadingText) dropzoneLoadingText.textContent = message;
@@ -478,9 +619,13 @@ function setSelectedFile(fileResult) {
   selectedFileName.textContent = fileResult.filePath.split(/[\\/]/).pop();
   selectedFileType.textContent = `${state.mediaType.toUpperCase()} · ${metadata.fileSize ? formatBytes(metadata.fileSize) : "Unknown size"}`;
   selectedFilePanel.classList.remove("hidden");
-  settingsRail?.classList.remove("hidden");
-  appContainer?.classList.add("has-settings");
 
+  if (currentView === "compress") {
+    settingsRail?.classList.remove("hidden");
+    appContainer?.classList.add("has-settings");
+  }
+
+  updateRailOutputDestination();
   renderSidebar();
 }
 
@@ -496,6 +641,7 @@ function clearSelectedFile() {
   appContainer?.classList.remove("has-settings");
   settingsPanel.innerHTML = "";
   compressButton.disabled = true;
+  updateRailOutputDestination();
 }
 
 closeSettingsBtn?.addEventListener("click", () => {
@@ -593,10 +739,16 @@ compressButton.addEventListener("click", async () => {
   compressButton.textContent = "Compressing...";
 
   try {
+    const customDir =
+      appSettings.useCustomOutputDir && appSettings.customOutputDir
+        ? appSettings.customOutputDir
+        : null;
+
     const payload = {
       inputPath: state.selectedFile.filePath,
       mediaType: state.mediaType,
       settings: { ...currentSettings() },
+      ...(customDir ? { outputDir: customDir } : {}),
     };
     console.log(payload);
     const job = await window.electronAPI.compressMedia(payload);
@@ -623,6 +775,42 @@ compressButton.addEventListener("click", async () => {
   }
 });
 
+// Sidebar navigation event listeners
+sidebarItems.forEach((item) => {
+  item.addEventListener("click", () => {
+    const targetNav = item.dataset.nav;
+    if (targetNav) {
+      switchView(targetNav);
+    }
+  });
+});
+
+// Settings page event listeners
+toggleCustomOutput?.addEventListener("change", (e) => {
+  appSettings.useCustomOutputDir = Boolean(e.target.checked);
+  saveAppSettings();
+  renderAppSettingsUI();
+});
+
+browseOutputDirBtn?.addEventListener("click", async () => {
+  try {
+    const selectedDir = await window.electronAPI.selectOutputDirectory();
+    if (selectedDir) {
+      appSettings.customOutputDir = selectedDir;
+      saveAppSettings();
+      renderAppSettingsUI();
+    }
+  } catch (err) {
+    console.error("Failed to select output directory:", err);
+  }
+});
+
+openOutputDirBtn?.addEventListener("click", () => {
+  if (appSettings.customOutputDir) {
+    window.electronAPI.openFolder(appSettings.customOutputDir);
+  }
+});
+
 window.electronAPI.onCompressionJobCreated((job) => {
   state.jobs = [job, ...state.jobs.filter((entry) => entry.id !== job.id)];
   renderHistory();
@@ -637,3 +825,6 @@ renderEmptyHistory();
 settingsPanel.innerHTML = "";
 settingsRail?.classList.add("hidden");
 appContainer?.classList.remove("has-settings");
+loadAppSettings();
+renderAppSettingsUI();
+switchView("compress");

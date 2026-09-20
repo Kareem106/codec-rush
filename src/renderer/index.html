@@ -25,7 +25,7 @@
             </div>
 
             <nav class="sidebar-nav" aria-label="Main navigation">
-                <button class="sidebar-item active" type="button">
+                <button class="sidebar-item active" id="nav-compress-btn" data-nav="compress" type="button">
                     <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="1.5">
                         <path stroke-linecap="round" stroke-linejoin="round"
@@ -33,7 +33,7 @@
                     </svg>
                     <span class="sidebar-item-label">Compress</span>
                 </button>
-                <button class="sidebar-item" type="button">
+                <button class="sidebar-item" id="nav-settings-btn" data-nav="settings" type="button">
                     <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="1.5">
                         <path stroke-linecap="round" stroke-linejoin="round"
@@ -46,7 +46,8 @@
         </aside>
 
         <main class="main">
-            <div class="page">
+            <!-- Compress Page -->
+            <div id="page-compress" class="page">
                 <div class="workspace-card">
                     <div id="dropzone-content">
                         <label class="dropzone" for="media-picker">
@@ -78,6 +79,70 @@
                     <div id="history-list" class="list"></div>
                 </div>
             </div>
+
+            <!-- Settings Page -->
+            <div id="page-settings" class="page hidden">
+                <div class="settings-page-card">
+                    <div class="section-header">
+                        <div>
+                            <div class="section-title">Settings</div>
+                            <div class="section-description">Configure your output preferences and application behavior.</div>
+                        </div>
+                    </div>
+
+                    <div class="settings-section-container">
+                        <div class="settings-group-header">
+                            <h3 class="settings-group-title">Output Location</h3>
+                            <p class="settings-group-desc">Control where compressed media files will be saved on your computer.</p>
+                        </div>
+
+                        <div class="setting-item-row">
+                            <div class="setting-item-info">
+                                <div class="setting-item-label">Custom Output Directory</div>
+                                <div class="setting-item-help">Save compressed media files in a specific folder instead of alongside the original input files.</div>
+                            </div>
+                            <div class="setting-item-control">
+                                <label class="switch" for="toggle-custom-output" title="Toggle custom output directory">
+                                    <input type="checkbox" id="toggle-custom-output" />
+                                    <span class="slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Folder picker appears when the switch is checked -->
+                        <div id="custom-output-container" class="folder-picker-box hidden">
+                            <div class="folder-picker-header">
+                                <div class="folder-picker-title">Target Directory</div>
+                                <span id="output-mode-badge" class="badge badge-neutral">Not Selected</span>
+                            </div>
+
+                            <div class="folder-picker-input-group">
+                                <div class="folder-path-display-wrapper">
+                                    <svg class="folder-path-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 0 1 4.5 9.75h3.382c.48 0 .937-.19 1.277-.53l1.182-1.182c.34-.34.798-.538 1.278-.538H19.5A2.25 2.25 0 0 1 21.75 9.75v3m-19.5 3V19.5A2.25 2.25 0 0 0 4.5 21.75h15a2.25 2.25 0 0 0 2.25-2.25V12.75m-19.5 3h19.5" />
+                                    </svg>
+                                    <span id="custom-output-path-text" class="folder-path-text" title="Click Browse to select a folder">No folder selected. Click Browse to choose one.</span>
+                                </div>
+                                <div class="folder-picker-actions">
+                                    <button id="browse-output-dir-btn" class="btn btn-primary btn-sm" type="button">
+                                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 9.776c.112-.017.227-.026.344-.026h15.812c.117 0 .232.009.344.026m-16.5 0a2.25 2.25 0 0 0-1.883 2.542l.857 6a2.25 2.25 0 0 0 2.227 1.932H19.05a2.25 2.25 0 0 0 2.227-1.932l.857-6a2.25 2.25 0 0 0-1.883-2.542m-16.5 0V6A2.25 2.25 0 0 1 6 3.75h3.879a1.5 1.5 0 0 1 1.06.44l2.122 2.12a1.5 1.5 0 0 0 1.06.44H18A2.25 2.25 0 0 1 20.25 9v.776" />
+                                        </svg>
+                                        Browse
+                                    </button>
+                                    <button id="open-output-dir-btn" class="btn btn-secondary btn-sm hidden" type="button" title="Open in Explorer">
+                                        Open
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="output-dir-hint" class="folder-picker-hint">
+                                Compressed media files will be placed into this folder.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </main>
 
         <aside id="settings-rail" class="settings-rail hidden">
@@ -97,6 +162,10 @@
             </div>
 
             <div id="settings-panel" class="settings-panel"></div>
+            <div id="rail-output-info" class="rail-output-info">
+                <div class="rail-output-label">Output Location:</div>
+                <div id="rail-output-destination" class="rail-output-value">Same as input file</div>
+            </div>
             <button id="compress-btn" class="btn btn-primary btn-full" type="button">Compress</button>
         </aside>
     </div>
