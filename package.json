@@ -1,6 +1,6 @@
 {
   "name": "codec-rush",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "main": "src/main.js",
   "description": "Codec Rush - Media Compression Tool",
