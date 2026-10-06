@@ -11,6 +11,13 @@ import {
 import { resolveFFmpegPath } from "./main/ffmpeg/pathResolver.js";
 import { getPreset } from "./main/ffmpeg/presets.js";
 import { detectMediaType, getMediaMetadata } from "./main/media/metadata.js";
+import {
+  getSettings,
+  getSettingsFilePath,
+  loadSettings,
+  openSettingsFile,
+  saveSettings,
+} from "./main/settingsManager.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -67,6 +74,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  loadSettings();
   if (process.platform === "win32") {
     app.setAppUserModelId("codec-rush");
   }
@@ -239,12 +247,24 @@ async function startCompressionJob(payload = {}) {
   const inputSize = fs.statSync(inputPath).size;
   const defaultPreset = getPreset(mediaType, settings.preset || "balanced");
   const mergedSettings = { ...defaultPreset, ...settings };
-  const outputDir =
+  let outputDir =
     payload.outputDir &&
     typeof payload.outputDir === "string" &&
     fs.existsSync(payload.outputDir)
       ? payload.outputDir
       : null;
+
+  if (!outputDir) {
+    const current = getSettings();
+    if (
+      current.Output?.UseCustomOutputDir &&
+      current.Output?.CustomOutputDir &&
+      typeof current.Output.CustomOutputDir === "string" &&
+      fs.existsSync(current.Output.CustomOutputDir)
+    ) {
+      outputDir = current.Output.CustomOutputDir;
+    }
+  }
   const outputPath = generateOutputPath(
     inputPath,
     mergedSettings.outputFormat,
@@ -368,3 +388,20 @@ ipcMain.handle("stop-compression", async (_event, jobId) => {
 
   return false;
 });
+
+ipcMain.handle("get-app-settings", async () => {
+  return getSettings();
+});
+
+ipcMain.handle("save-app-settings", async (_event, updates) => {
+  return saveSettings(updates);
+});
+
+ipcMain.handle("get-settings-path", async () => {
+  return getSettingsFilePath();
+});
+
+ipcMain.handle("open-settings-file", async () => {
+  return openSettingsFile();
+});
+

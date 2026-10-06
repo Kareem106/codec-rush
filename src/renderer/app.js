@@ -26,43 +26,65 @@ const browseOutputDirBtn = document.querySelector("#browse-output-dir-btn");
 const openOutputDirBtn = document.querySelector("#open-output-dir-btn");
 const outputModeBadge = document.querySelector("#output-mode-badge");
 const outputDirHint = document.querySelector("#output-dir-hint");
+const settingsFilePathText = document.querySelector("#settings-file-path-text");
+const openSettingsFileBtn = document.querySelector("#open-settings-file-btn");
 
 // Rail Output Destination Element
 const railOutputDestination = document.querySelector("#rail-output-destination");
 
-// App Settings & Storage
-const SETTINGS_STORAGE_KEY = "codec_rush_app_settings";
-
+// App Settings & XML Storage
 const appSettings = {
   useCustomOutputDir: false,
   customOutputDir: null,
 };
 
-function loadAppSettings() {
+async function loadAppSettings() {
   try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed.useCustomOutputDir === "boolean") {
-        appSettings.useCustomOutputDir = parsed.useCustomOutputDir;
-      }
-      if (
-        typeof parsed.customOutputDir === "string" &&
-        parsed.customOutputDir.trim()
-      ) {
-        appSettings.customOutputDir = parsed.customOutputDir.trim();
+    if (window.electronAPI?.getAppSettings) {
+      const data = await window.electronAPI.getAppSettings();
+      if (data) {
+        if (data.Output) {
+          if (typeof data.Output.UseCustomOutputDir === "boolean") {
+            appSettings.useCustomOutputDir = data.Output.UseCustomOutputDir;
+          }
+          if (typeof data.Output.CustomOutputDir === "string") {
+            const trimmed = data.Output.CustomOutputDir.trim();
+            appSettings.customOutputDir = trimmed.length > 0 ? trimmed : null;
+          }
+        }
       }
     }
   } catch (err) {
-    console.error("Failed to load app settings from localStorage:", err);
+    console.error("Failed to load app settings from settings.xml:", err);
   }
+
+  try {
+    if (window.electronAPI?.getSettingsPath && settingsFilePathText) {
+      const filePath = await window.electronAPI.getSettingsPath();
+      if (filePath) {
+        settingsFilePathText.textContent = filePath;
+        settingsFilePathText.title = filePath;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to get settings file path:", err);
+  }
+
+  renderAppSettingsUI();
 }
 
-function saveAppSettings() {
+async function saveAppSettings() {
   try {
-    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(appSettings));
+    if (window.electronAPI?.saveAppSettings) {
+      await window.electronAPI.saveAppSettings({
+        Output: {
+          UseCustomOutputDir: Boolean(appSettings.useCustomOutputDir),
+          CustomOutputDir: appSettings.customOutputDir || "",
+        },
+      });
+    }
   } catch (err) {
-    console.error("Failed to save app settings to localStorage:", err);
+    console.error("Failed to save app settings to settings.xml:", err);
   }
 }
 
@@ -786,10 +808,10 @@ sidebarItems.forEach((item) => {
 });
 
 // Settings page event listeners
-toggleCustomOutput?.addEventListener("change", (e) => {
+toggleCustomOutput?.addEventListener("change", async (e) => {
   appSettings.useCustomOutputDir = Boolean(e.target.checked);
-  saveAppSettings();
   renderAppSettingsUI();
+  await saveAppSettings();
 });
 
 browseOutputDirBtn?.addEventListener("click", async () => {
@@ -797,8 +819,8 @@ browseOutputDirBtn?.addEventListener("click", async () => {
     const selectedDir = await window.electronAPI.selectOutputDirectory();
     if (selectedDir) {
       appSettings.customOutputDir = selectedDir;
-      saveAppSettings();
       renderAppSettingsUI();
+      await saveAppSettings();
     }
   } catch (err) {
     console.error("Failed to select output directory:", err);
@@ -808,6 +830,16 @@ browseOutputDirBtn?.addEventListener("click", async () => {
 openOutputDirBtn?.addEventListener("click", () => {
   if (appSettings.customOutputDir) {
     window.electronAPI.openFolder(appSettings.customOutputDir);
+  }
+});
+
+openSettingsFileBtn?.addEventListener("click", async () => {
+  try {
+    if (window.electronAPI?.openSettingsFile) {
+      await window.electronAPI.openSettingsFile();
+    }
+  } catch (err) {
+    console.error("Failed to open settings file:", err);
   }
 });
 
@@ -826,5 +858,4 @@ settingsPanel.innerHTML = "";
 settingsRail?.classList.add("hidden");
 appContainer?.classList.remove("has-settings");
 loadAppSettings();
-renderAppSettingsUI();
 switchView("compress");
